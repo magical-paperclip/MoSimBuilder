@@ -1,0 +1,54 @@
+name: Check Large Files
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+
+jobs:
+  check-large-files:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # full history for accurate checks
+
+      - name: Install git-lfs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git-lfs
+          git lfs install
+
+      - name: Check for large files not tracked by LFS
+        run: |
+          echo "Checking for files > 10MB not tracked by Git LFS..."
+          # Find files larger than 10MB
+          large_files=$(find . -type f -size +10M ! -path "./.git/*" 2>/dev/null || true)
+          
+          if [ -n "$large_files" ]; then
+            echo "⚠️  Large files detected (>10MB):"
+            echo "$large_files"
+            
+            # Check if they are tracked by LFS
+            for file in $large_files; do
+              if ! git lfs ls-files | grep -q "$(basename "$file")"; then
+                echo "❌ $file is NOT tracked by Git LFS"
+                exit 1
+              else
+                echo "✅ $file is tracked by Git LFS"
+              fi
+            done
+          else
+            echo "✅ No large files (>10MB) found outside .git/"
+          fi
+
+      - name: Verify .gitattributes exists
+        run: |
+          if [ -f ".gitattributes" ]; then
+            echo "✅ .gitattributes found"
+            cat .gitattributes
+          else
+            echo "⚠️  No .gitattributes file found. Consider adding one for Git LFS."
+          fi
